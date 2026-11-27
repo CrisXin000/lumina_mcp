@@ -1,0 +1,9 @@
+This project is an independent MCP wrapper. It talks to a locally running
+Lumina Studio FastAPI over HTTP and does not copy Lumina Studio's conversion
+core, LUT data, or application source.
+
+Lumina Studio (https://github.com/lumina-layer-studio/Lumina-Layers,
+https://luminastudio.com.cn) is licensed under GPL-3.0. Using this MCP
+together with Lumina Studio still requires a local Lumina Studio installation
+and compliance with that project's license. This wrapper is not a derived
+work of Lumina Studio's core code.
