@@ -10,6 +10,7 @@ from mcp.server import MCPServer
 
 from lumina_studio_mcp import LUMINA_API_REF, __version__
 from lumina_studio_mcp.client import LuminaAPIError, LuminaClient, maybe_download, resolve_base_url
+from lumina_studio_mcp.color_scheme import attach_api_mapping, build_color_scheme
 from lumina_studio_mcp.constants import (
     CALIBRATION_COLOR_MODES,
     COLOR_MODES,
@@ -25,8 +26,9 @@ INSTRUCTIONS = f"""Lumina Studio MCP（v{__version__}）：通过 HTTP 调用本
 默认地址 http://127.0.0.1:8000，可用 LUMINA_API_BASE_URL 覆盖。
 接口对照官方仓库 lumina-layer-studio/Lumina-Layers@{LUMINA_API_REF} 的源码路由。
 使用前必须先在 Lumina Studio 仓库根目录启动：python api_server.py。
-典型流程：lumina_list_luts → lumina_convert_preview（得到 session_id）→ 可选替换/合并颜色 → lumina_convert_generate（需要 session_id，并在 params 中带上与预览一致的 lut 选择字段）。
+典型流程：lumina_suggest_color_scheme（可选，先看拼色）→ lumina_list_luts → lumina_convert_preview（得到 session_id）→ 可选替换/合并颜色 → lumina_convert_generate（需要 session_id，并在 params 中带上与预览一致的 lut 选择字段）。
 文件类工具接受本机路径。不要在 API 未启动时假设生成已成功。
+lumina_suggest_color_scheme 只根据本地图像给出拼色方案；API 在线时才对照 LUT 和已保存耗材。它不调用 preview / generate，API 连不上时也不会假装预览成功。
 颜色模式官方取值：{', '.join(COLOR_MODES)}。
 校准/提取颜色模式：{', '.join(CALIBRATION_COLOR_MODES)}。
 建模模式：{', '.join(MODELING_MODES)}。结构模式：{', '.join(STRUCTURE_MODES)}。
@@ -258,6 +260,46 @@ def lumina_compare_luts(
                     "top_n": top_n,
                 }
             )
+
+    return _call(_run)
+
+
+# ---------------------------------------------------------------------------
+# Color scheme
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def lumina_suggest_color_scheme(
+    image_path: str,
+    max_colors: int = 6,
+    color_mode: str | None = None,
+) -> dict[str, Any]:
+    """根据一张本地图像给出 Lumina 多色 FDM 拼色方案。
+
+    读取 image_path（png / jpeg / webp / gif / bmp / tiff），给出建议色数、
+    每个颜色的 hex 与名称、主色或点缀等角色、大致位置，以及推荐的官方 color_mode
+    和这些颜色落在哪些材料槽上。
+
+    这不是校准板提取，也不调用 preview 或 generate。Lumina 没有“照片直接出拼色”
+    的接口；画面颜色在本地归纳。若本机 API 可连接，再用已有接口对照 LUT 与已保存耗材：
+    GET /api/lut/list、GET /api/lut/catalog、GET /api/lut/{lut_name}/info、
+    GET /api/extractor/gradient-card-materials。
+    API 未启动时仍返回方案，并写明连不上，不会假装预览或生成已经成功。
+
+    max_colors：返回的画面色数量上限，1–8，默认 6。它不改变 color_mode 判断。
+    color_mode：可选。留空则自动选择；若填写，必须是官方颜色模式（含可规范化的别名）。
+    """
+
+    def _run() -> dict[str, Any]:
+        scheme = build_color_scheme(
+            image_path,
+            max_colors=max_colors,
+            color_mode=color_mode,
+        )
+        with _client() as client:
+            scheme["api"] = attach_api_mapping(client, scheme)
+        return scheme
 
     return _call(_run)
 

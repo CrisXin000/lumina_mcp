@@ -1,6 +1,6 @@
 """MCP wrapper for a locally running Lumina Studio FastAPI."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # Official Lumina-Layers revision this wrapper was verified against
 # (api routes taken from source, not from search summaries).
