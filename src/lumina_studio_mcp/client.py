@@ -358,6 +358,16 @@ class LuminaClient:
     def calibration_generate(self, payload: Mapping[str, Any]) -> Any:
         return self.post_json("/api/calibration/generate", payload, long_running=True)
 
+    def list_gradient_card_materials(self) -> Any:
+        """Saved filament archives (GET /api/extractor/gradient-card-materials).
+
+        Loopback clients that omit Origin are accepted by the official
+        material-library guard. This is the local material library, not the
+        calibration-board extractor.
+        """
+
+        return self.get_json("/api/extractor/gradient-card-materials")
+
     def extractor_extract(
         self,
         fields: Mapping[str, Any],

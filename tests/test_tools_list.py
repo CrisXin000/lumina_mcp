@@ -24,6 +24,7 @@ EXPECTED_TOOLS = {
     "lumina_upload_lut",
     "lumina_merge_luts",
     "lumina_compare_luts",
+    "lumina_suggest_color_scheme",
     "lumina_convert_preview",
     "lumina_convert_generate",
     "lumina_convert_batch",

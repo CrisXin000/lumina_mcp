@@ -97,6 +97,7 @@ MCP 与 Lumina API 必须跑在同一台机器（或 MCP 能访问的地址）�
 | `lumina_upload_lut` | `POST /api/lut/upload` | 上传本地 `.npy` / `.json` / `.npz` |
 | `lumina_merge_luts` | `POST /api/lut/merge` | 合并 LUT（`primary_name`、`secondary_names`、`dedup_threshold`） |
 | `lumina_compare_luts` | `POST /api/lut/compare` | 比较两个 LUT |
+| `lumina_suggest_color_scheme` | 本地读图；API 在线时另调 `GET /api/lut/list`、`GET /api/lut/catalog`、`GET /api/lut/{lut_name}/info`、`GET /api/extractor/gradient-card-materials` | 由一张本地图像给出拼色方案。不调用 preview / generate |
 | `lumina_convert_preview` | `POST /api/convert/preview` | 本地图像预览，返回 `session_id` |
 | `lumina_convert_generate` | `POST /api/convert/generate` | 按已有 `session_id` 生成 3MF |
 | `lumina_convert_batch` | `POST /api/convert/batch` | 批量转换多张本地图像 |
@@ -110,13 +111,34 @@ MCP 与 Lumina API 必须跑在同一台机器（或 MCP 能访问的地址）�
 | `lumina_extractor_confirm_palette` | `POST /api/extractor/confirm-palette` | 确认提取调色板 |
 | `lumina_extractor_install_lut` | `POST /api/extractor/{session_id}/install-lut` | 将已确认 LUT 装入本地库 |
 
-建议流程：`lumina_list_luts` → `lumina_convert_preview`（保存 `session_id`）→ 可选替换/合并颜色 → `lumina_convert_generate`。生成接口不会重新上传图像，且 `params` 里仍需带上有效的 LUT 源选择（例如 `legacy_single` 需要 `lut_name`），应与预览时一致。
+建议流程：可选 `lumina_suggest_color_scheme` → `lumina_list_luts` → `lumina_convert_preview`（保存 `session_id`）→ 可选替换/合并颜色 → `lumina_convert_generate`。生成接口不会重新上传图像，且 `params` 里仍需带上有效的 LUT 源选择（例如 `legacy_single` 需要 `lut_name`），应与预览时一致。
+
+### 拼色方案
+
+`lumina_suggest_color_scheme` 接受一张 **本地光栅图像**（`image_path`，与预览、提取一样是 MCP 进程能读到的路径）。它会给出：
+
+- 建议色数（`recommended_color_count` 是所选官方 `color_mode` 要装的材料数）
+- 画面里的颜色：`hex`、中文名称、占比、角色（`dominant` / `secondary` / `accent` / `shadow` / `highlight`）和大致位置
+- 推荐的官方 `color_mode`，以及每个槽位（白、红、黄、蓝等）对应哪些画面色
+
+Lumina 是叠层混色，不是按区域各挤一种颜料。`colors` 描述画面，`slot_mapping` 才是要准备的耗材槽。可选 `max_colors`（1–8，默认 6）只限制返回的画面色数量。可选 `color_mode` 用来指定官方模式；不传则自动选择。自动选择不会给出 `Merged`。
+
+官方仓库没有“普通照片 → 拼色方案”的接口。校准板提取（`lumina_extractor_extract`）只适用于校准板照片，本工具不会调用它来做这件事，也不会调用 `preview` 或 `generate`。
+
+若本机 API 已启动，工具会用上面列出的既有接口，把方案对应到：
+
+- `color_mode` 一致的经典 LUT（`source_kind=legacy_single`，并给出可传给预览的 `lut_name`）
+- 目录里颜色模式一致的原生 bundle（`material_type`、`vendor`、`db_names`）
+- 已保存梯度卡耗材里、颜色接近各槽的条目
+
+这些对应按颜色距离完成，**不是**一次 Lumina 预览。响应里的 `api.preview_generated` 和 `api.generate_succeeded` 在这条工具上始终为 false。API 没启动时，`ok` 仍为 true（方案来自图像），`api.reachable` 为 false，并提示先运行 `python api_server.py`。
 
 文件类工具（预览、批量、上传 LUT、提取）接受 **本地路径**。生成 / 批量 / 校准还提供可选的 `save_path`，用于把返回的 `download_url` 下载下来。预览默认省略体积较大的 `contours`，需要时传入 `include_contours=true`。未在工具签名中展开的官方字段，可通过 `extra` 或生成工具的 `params` 传入，名称必须与官方字段一致。
 
 ## 限制
 
-- 必须本机已安装并正在运行 Lumina Studio API。本 MCP 不是 Lumina 本体，也不能替代它。
+- 必须本机已安装并正在运行 Lumina Studio API，才能预览、生成和对照 LUT。拼色方案在 API 未启动时仍能从图像给出，但不会带 LUT / 耗材对照。本 MCP 不是 Lumina 本体，也不能替代它。
+- 拼色方案里的槽位参考色来自官方颜色模式的预览色，不是你校准出来的耗材实测值。要看真实配方，仍需用对应 LUT 做 `lumina_convert_preview`。
 - 只覆盖已核实的核心能力；未封装 Workshop、社区贡献、切片器拉起（部分接口仅允许本地应用来源）、模型表面编辑、拼图、矢量化和耗材求解缓存等。
 - `/api/convert/generate` 依赖先前 preview 会话中的图像与缓存；会话过期需重新预览。
 - 校准颜色模式与转换颜色模式的官方字符串略有差别，例如校准侧是 `5-Color Extended (1444)`，转换侧是 `5-Color Extended`。
